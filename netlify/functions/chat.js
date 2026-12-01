@@ -76,6 +76,41 @@ EN ÖNCELİKLİ CEVAP KURALI: Önce son sunulan problemin istenen sonucunu bağ�
 Yalnızca JSON nesnesi döndür: {"reply":"öğrenciye gösterilecek Türkçe metin","verdict":"correct|incorrect|partial|not_attempt","support_level":0,"evaluated_problem":null,"next_problem":null}.
 verdict alanında tek seçenek kullan. support_level 0-3 arası tam sayı olsun. evaluated_problem değerlendirilen soru metni veya null, next_problem yeni soru metni veya null olsun.
 Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
+    // Week 3: server-generated problems and exact rational answer checking.
+    if (experimentalWeek === 3) {
+      const previous = assertDb(await supabase.from('maya_adaptive_events').select('next_problem,evaluated_problem,support_level').eq('student_id',user.id).eq('conversation_id',conversationId).eq('experimental_week',3).order('id',{ascending:false}).limit(1).maybeSingle())
+      const make = () => {
+        const d = [8,10,12,15,20,24][Math.floor(Math.random()*6)]
+        const a = 1+Math.floor(Math.random()*(d-2))
+        const b = 1+Math.floor(Math.random()*(d-a-1))
+        const gcd = (x,y) => y ? gcd(y,x%y) : x
+        const frac = n => { const g=gcd(n,d); return (n/g)+'/'+(d/g) }
+        const rest = Math.random()<0.5
+        const context = ['Bir bahçenin','Bir tarlanın','Bir parkın'][Math.floor(Math.random()*3)]
+        return context+' '+frac(a)+" kadarlık bölümü çiçeklere, "+frac(b)+" kadarlık bölümü sebzelere ayrılmıştır. "+(rest?'Boş kalan bölüm bütünün kaçta kaçıdır?':'Çiçeklere ve sebzelere ayrılan bölümlerin toplamı bütünün kaçta kaçıdır?')
+      }
+      const active = previous?.next_problem || previous?.evaluated_problem || null
+      const parts = active?.match(/(\d+)\/(\d+)/g)
+      const known = active && parts?.length===2 && /^(Bir bahçenin|Bir tarlanın|Bir parkın) /.test(active) && /kadarlık bölümü çiçeklere/.test(active)
+      let verdict='not_attempt', support=0, next=null, reply=''
+      if (!known) { next=make(); reply=next }
+      else {
+        const [a,b]=parts.map(s=>s.split('/').map(Number))
+        const den=a[1]*b[1], sum=a[0]*b[1]+b[0]*a[1]
+        const num=active.includes('Boş kalan')?den-sum:sum
+        const input=content.trim().replace(/^cevap\s*[:=]?\s*/i,'').replace(/\s/g,'')
+        let n,q
+        if (/^\d+\/\d+$/.test(input)) [n,q]=input.split('/').map(Number)
+        else if (/^\d+(?:[.,]\d+)?$/.test(input)) { const s=input.replace(',','.').split('.'); q=10**(s[1]?.length||0); n=Number(s.join('')) }
+        const numeric=Number.isSafeInteger(n)&&Number.isSafeInteger(q)&&q>0&&Number.isSafeInteger(n*den)&&Number.isSafeInteger(num*q)
+        support=previous?.next_problem?0:(previous?.support_level||0)
+        if(numeric && n*den===num*q) { verdict='correct'; next=make(); reply='Doğru! Şimdi yeni bir problem:\n\n'+next }
+        else { verdict=numeric?'incorrect':'not_attempt'; support=Math.min(3,support+1); reply=support===1?'Kesirleri aynı paydaya getirerek başla.':support===2?'Ortak payda ile iki kesrin toplamını bul.':'İki kesri ortak paydayla topla. '+(active.includes('Boş kalan')?'Sonra toplamı 1’den çıkar.':'Bulduğun toplamı yaz.'); reply+='\n\n'+active }
+      }
+      const message=assertDb(await supabase.from('messages').insert({conversation_id:conversationId,role:'assistant',content:reply}).select('id, role, content, created_at').single())
+      assertDb(await supabase.from('maya_adaptive_events').insert({student_id:user.id,conversation_id:conversationId,assistant_message_id:message.id,experimental_week:3,student_response:content,assistant_reply:reply,evaluated_problem:known?active:null,next_problem:next,verdict,support_level:support}))
+      return json(200,{conversationId,message})
+    }
     const completion = await openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
       temperature: 0.55,
