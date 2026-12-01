@@ -54,7 +54,7 @@ export async function handler(event) {
     // Explicit deployment setting; default is experimental week 3.
     const experimentalWeek = Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
     const topics = {
-      3: 'Kesirlerle toplama ve çıkarma; denk kesir, payda eşitleme, birim kesir.',
+      3: 'Yalnızca kesirlerle toplama ve çıkarma; denk kesir, payda eşitleme, birim kesir. Tüm kesirler aynı bütüne ait olmalı. Kalanın kesri, bir kesrin kesri, orantı, çarpma veya bölme gerektiren problemler yasaktır. Payda eşitleme için gereken aritmetik serbesttir.',
       4: 'Doğal sayı ile kesrin ve iki kesrin çarpılması; bütün ve parça ilişkisi.',
       5: 'Kesirlerle bölme ve kesirlerle dört işlem problemleri.',
       6: 'Ondalık gösterimlerle toplama ve çıkarma; basamak değeri.',
@@ -67,7 +67,7 @@ export async function handler(event) {
     const weeklyPrompt = `
 DENEYSEL UYGULAMA ${experimentalWeek}. HAFTA — MAT.6.1.7.
 Haftanın konusu: ${topics[experimentalWeek]}
-Yalnızca bu konu kapsamında özgün gerçek yaşam problemleri üret. Uzunluk birimi dönüşümleri kapsam dışıdır.
+Yalnızca bu konu kapsamında özgün gerçek yaşam problemleri üret. Soruyu sunmadan önce işlemleri zihinsel olarak kontrol et; haftanın dışında işlem gerekiyorsa soruyu değiştir. Kategoriler birbirini dışlasın, bütün ve birimler açık olsun, sonuç gerçekçi olsun. Kesirleri düz metinde 5/12 biçiminde yaz; LaTeX, ters eğik çizgi, matematik delimitörleri ve Markdown kullanma. Türkçe ekleri doğru kullan. Uzunluk birimi dönüşümleri kapsam dışıdır.
 Verilen-istenen ilişkisi, tahmin, temsil, çözüm ve kontrol üzerinde çalış.
 Öğrenciye tek problem sun. Eş değer matematiksel cevapları kabul et.
 Doğruysa kısa dönüt ve yeni problem; yanlış veya kısmen doğruysa aynı problem ve aşamalı ipucu ver.
@@ -85,7 +85,8 @@ Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
     })
     const rawAnswer = completion.choices[0]?.message?.content?.trim()
     const evaluation = JSON.parse(rawAnswer || '{}')
-    const answer = typeof evaluation.reply === 'string' ? evaluation.reply.trim() : ''
+    const plainMath = value => typeof value === 'string' ? value.replace(/\\(?:dfrac|tfrac|frac)\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2').replace(/\\[()[\]]/g, '').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\cdot/g, '·').trim() : null
+    const answer = plainMath(evaluation.reply) || ''
     if (!['correct','incorrect','partial','not_attempt'].includes(evaluation.verdict) || !Number.isInteger(evaluation.support_level) || evaluation.support_level < 0 || evaluation.support_level > 3) throw new Error('Geçersiz değerlendirme yanıtı.')
     if (!answer) throw new Error('Yapay zekâ boş yanıt döndürdü.')
     // Existing curated attempts/progress are deliberately left untouched.
@@ -97,8 +98,8 @@ Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
       student_id: user.id, conversation_id: conversationId,
       assistant_message_id: message.id, experimental_week: experimentalWeek,
       student_response: content, assistant_reply: answer,
-      evaluated_problem: typeof evaluation.evaluated_problem === 'string' ? evaluation.evaluated_problem : null,
-      next_problem: typeof evaluation.next_problem === 'string' ? evaluation.next_problem : null,
+      evaluated_problem: plainMath(evaluation.evaluated_problem),
+      next_problem: plainMath(evaluation.next_problem),
       verdict: evaluation.verdict, support_level: evaluation.support_level
     }))
     return json(200, { conversationId, message })
