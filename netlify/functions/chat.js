@@ -51,18 +51,31 @@ export async function handler(event) {
       .reverse().map(({ role, content: text }) => ({ role, content: text }))
 
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-    // Preview only: experimental week 3, independent of the old curated pool.
+    // Explicit deployment setting; default is experimental week 3.
+    const experimentalWeek = Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
+    const topics = {
+      3: 'Kesirlerle toplama ve çıkarma; denk kesir, payda eşitleme, birim kesir.',
+      4: 'Doğal sayı ile kesrin ve iki kesrin çarpılması; bütün ve parça ilişkisi.',
+      5: 'Kesirlerle bölme ve kesirlerle dört işlem problemleri.',
+      6: 'Ondalık gösterimlerle toplama ve çıkarma; basamak değeri.',
+      7: 'Ondalık gösterimlerle çarpma ve bölme; basamak değeri ve on kuvvetleri.',
+      8: 'Ondalık gösterimlerle çok adımlı problemler ve alternatif çözüm stratejileri.',
+      9: 'Yüzde problemleri; indirim, zam, kâr, zarar ve KDV.',
+      10: 'Kesir, ondalık gösterim ve yüzde içeren karma problemler; strateji değerlendirme.'
+    }
+    if (!Number.isInteger(experimentalWeek) || !topics[experimentalWeek]) throw new Error('Geçersiz uygulama haftası.')
     const weeklyPrompt = `
-DENEYSEL UYGULAMA 3. HAFTA — MAT.6.1.7.
-Yalnızca kesirlerle toplama ve çıkarma gerektiren gerçek yaşam problemleri üret.
-Denk kesir, payda eşitleme, birim kesir, verilen-istenen ilişkisi, tahmin ve kontrol üzerinde çalış.
-Öğrenciye tek bir özgün problem sun; doğru yanıtı matematiksel olarak kontrol et.
-Doğruysa kısa dönüt ver ve aynı mesajda yeni bir problem sun. Eş değer kesirleri kabul et.
-Yanlışsa aynı problemde kal ve aşamalı ipucu ver. Öğrencinin seviyesine göre zorluğu değiştir.
-Önceki sohbet farklı haftaya aitse yeni haftanın konusuyla başla.
-Uzunluk birimi dönüşümleri, çarpma ve bölme problemleri bu haftanın kapsamı dışındadır.
-Sabit soru sayısı yoktur. Cevap anahtarını önceden gösterme.
-Yalnızca JSON nesnesi döndür: {"reply":"öğrenciye gösterilecek Türkçe metin","verdict":"correct|incorrect|partial|not_attempt","support_level":0,"evaluated_problem":null,"next_problem":null}. verdict alanında seçeneklerden yalnızca birini kullan. support_level 0-3 arasında tam sayı olsun ve değerlendirilen problem için kullanılan desteği yansıtsın. evaluated_problem değerlendirilen sorunun metni, next_problem yeni sunulan sorunun metni veya null olsun. Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
+DENEYSEL UYGULAMA ${experimentalWeek}. HAFTA — MAT.6.1.7.
+Haftanın konusu: ${topics[experimentalWeek]}
+Yalnızca bu konu kapsamında özgün gerçek yaşam problemleri üret. Uzunluk birimi dönüşümleri kapsam dışıdır.
+Verilen-istenen ilişkisi, tahmin, temsil, çözüm ve kontrol üzerinde çalış.
+Öğrenciye tek problem sun. Eş değer matematiksel cevapları kabul et.
+Doğruysa kısa dönüt ve yeni problem; yanlış veya kısmen doğruysa aynı problem ve aşamalı ipucu ver.
+Öğrencinin düzeyine göre zorluğu ayarla. Sabit soru sayısı yoktur. Cevabı önceden gösterme.
+Önceki sohbet başka haftaya aitse yeni haftanın konusuyla başla.
+Yalnızca JSON nesnesi döndür: {"reply":"öğrenciye gösterilecek Türkçe metin","verdict":"correct|incorrect|partial|not_attempt","support_level":0,"evaluated_problem":null,"next_problem":null}.
+verdict alanında tek seçenek kullan. support_level 0-3 arası tam sayı olsun. evaluated_problem değerlendirilen soru metni veya null, next_problem yeni soru metni veya null olsun.
+Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
     const completion = await openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
       temperature: 0.55,
@@ -82,7 +95,7 @@ Yalnızca JSON nesnesi döndür: {"reply":"öğrenciye gösterilecek Türkçe me
     }).select('id, role, content, created_at').single())
     assertDb(await supabase.from('maya_adaptive_events').insert({
       student_id: user.id, conversation_id: conversationId,
-      assistant_message_id: message.id, experimental_week: 3,
+      assistant_message_id: message.id, experimental_week: experimentalWeek,
       student_response: content, assistant_reply: answer,
       evaluated_problem: typeof evaluation.evaluated_problem === 'string' ? evaluation.evaluated_problem : null,
       next_problem: typeof evaluation.next_problem === 'string' ? evaluation.next_problem : null,
