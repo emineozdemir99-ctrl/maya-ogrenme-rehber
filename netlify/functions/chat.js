@@ -62,21 +62,32 @@ Yanlışsa aynı problemde kal ve aşamalı ipucu ver. Öğrencinin seviyesine g
 Önceki sohbet farklı haftaya aitse yeni haftanın konusuyla başla.
 Uzunluk birimi dönüşümleri, çarpma ve bölme problemleri bu haftanın kapsamı dışındadır.
 Sabit soru sayısı yoktur. Cevap anahtarını önceden gösterme.
-Yanıtı sade Türkçe metin olarak ver; JSON kullanma.`
+Yalnızca JSON nesnesi döndür: {"reply":"öğrenciye gösterilecek Türkçe metin","verdict":"correct|incorrect|partial|not_attempt","support_level":0,"evaluated_problem":null,"next_problem":null}. verdict alanında seçeneklerden yalnızca birini kullan. support_level 0-3 arasında tam sayı olsun ve değerlendirilen problem için kullanılan desteği yansıtsın. evaluated_problem değerlendirilen sorunun metni, next_problem yeni sunulan sorunun metni veya null olsun. Yeni soru yalnızca başlangıçta veya doğru cevap sonrasında sunulsun.`
     const completion = await openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
       temperature: 0.55,
-      max_tokens: 450,
+      response_format: { type: 'json_object' },
+      max_tokens: 900,
       messages: [{ role: 'system', content: MAYA_PROMPT + '\n' + weeklyPrompt }, ...history],
     })
     const rawAnswer = completion.choices[0]?.message?.content?.trim()
-    const answer = rawAnswer
+    const evaluation = JSON.parse(rawAnswer || '{}')
+    const answer = typeof evaluation.reply === 'string' ? evaluation.reply.trim() : ''
+    if (!['correct','incorrect','partial','not_attempt'].includes(evaluation.verdict) || !Number.isInteger(evaluation.support_level) || evaluation.support_level < 0 || evaluation.support_level > 3) throw new Error('Geçersiz değerlendirme yanıtı.')
     if (!answer) throw new Error('Yapay zekâ boş yanıt döndürdü.')
     // Existing curated attempts/progress are deliberately left untouched.
     // Generated problems and replies are retained in conversation messages.
     const message = assertDb(await supabase.from('messages').insert({
       conversation_id: conversationId, role: 'assistant', content: answer
     }).select('id, role, content, created_at').single())
+    assertDb(await supabase.from('maya_adaptive_events').insert({
+      student_id: user.id, conversation_id: conversationId,
+      assistant_message_id: message.id, experimental_week: 3,
+      student_response: content, assistant_reply: answer,
+      evaluated_problem: typeof evaluation.evaluated_problem === 'string' ? evaluation.evaluated_problem : null,
+      next_problem: typeof evaluation.next_problem === 'string' ? evaluation.next_problem : null,
+      verdict: evaluation.verdict, support_level: evaluation.support_level
+    }))
     return json(200, { conversationId, message })
   } catch (error) {
     if (error?.status === 429 && error?.code === 'insufficient_quota') {
