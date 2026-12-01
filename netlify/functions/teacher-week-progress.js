@@ -7,25 +7,20 @@ export async function handler(event) {
   try {
     await requireAuth(event, 'teacher')
     const db = getSupabase()
-    const week = assertDb(await db.from('maya_weeks').select('id,title,learning_outcome,is_open').eq('id', 1).maybeSingle())
-    const activities = week ? assertDb(await db.from('maya_activities').select('id,activity_no,answer_key').eq('week_id',week.id).order('activity_no')) : []
-    const configured = activities.length === 12 && activities.every(a=>a.answer_key?.mode==='curated')
-    if (!configured) return json(200,{week,students:[],configured:false})
-    const students = assertDb(await db.from('students').select('id,student_no,class_name').order('student_no'))
-    const ids = activities.map(a=>a.id)
-    const progress = assertDb(await db.from('maya_progress').select('student_id,activity_id,status,hints_used,updated_at').in('activity_id',ids))
-    const attempts = assertDb(await db.from('maya_attempts').select('student_id,activity_id,is_correct,support_level').in('activity_id',ids))
-    const rows = students.map(s=>{
-      const p = progress.filter(x=>x.student_id===s.id)
-      const a = attempts.filter(x=>x.student_id===s.id)
-      return {student_no:s.student_no,class_name:s.class_name,
-        completed:p.filter(x=>x.status==='completed').length,
-        status:p.some(x=>x.status==='in_progress')?'in_progress':p.length?'completed':'not_started',
-        hints_used:p.reduce((n,x)=>n+(x.hints_used||0),0),
-        attempts:a.length,
-        independent_successes:a.filter(x=>x.is_correct===true&&x.support_level===0).length,
-        updated_at:p.reduce((v,x)=>!v||x.updated_at>v?x.updated_at:v,null)}
+    const id=Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
+    const titles={3:'Kesirlerle Toplama ve Çıkarma',4:'Kesirlerle Çarpma',5:'Kesirlerle Bölme ve Dört İşlem',6:'Ondalık Gösterimlerle Toplama ve Çıkarma',7:'Ondalık Gösterimlerle Çarpma ve Bölme',8:'Çok Adımlı Ondalık Problemler',9:'Yüzde Problemleri',10:'Karma Problemler'}
+    if(!titles[id]) throw new Error('Geçersiz hafta.')
+    const students=assertDb(await db.from('students').select('id,student_no,class_name').order('student_no'))
+    const events=[]
+    for(let offset=0;;offset+=500){
+      const page=assertDb(await db.from('maya_adaptive_events').select('student_id,verdict,support_level,next_problem,evaluated_problem').eq('experimental_week',id).order('id').range(offset,offset+499))
+      events.push(...page)
+      if(page.length<500) break
+    }
+    const rows=students.map(s=>{
+      const a=events.filter(e=>e.student_id===s.id)
+      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length,attempts:a.filter(e=>e.verdict!=='not_attempt').length,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
     })
-    return json(200,{week,configured:true,students:rows,totalActivities:activities.length})
-  } catch (error) { return errorResponse(error) }
+    return json(200,{week:{id,title:titles[id],learning_outcome:'MAT.6.1.7',is_open:true},configured:true,students:rows})
+  } catch(error){return errorResponse(error)}
 }
