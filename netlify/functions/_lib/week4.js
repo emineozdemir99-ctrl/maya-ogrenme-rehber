@@ -1,5 +1,6 @@
 import { questions } from './week4-questions.js'
 import { explainWeek4Solution } from './week4-solutions.js'
+import { warmups, warmupText } from './week4-warmup.js'
 import { assertDb } from './supabase.js'
 
 export function loadWeek4Key(value = process.env.MAYA_WEEK4_KEY) {
@@ -54,6 +55,24 @@ export function nextWeek4Turn(previous, content, key) {
     return { reply: '4. haftanın 10 sorusunu tamamladın. Hangi çözüm stratejisi işine yaradı?', finished: true }
   }
   const active = previous?.next_problem || previous?.evaluated_problem
+  if (!active) return { reply: warmupText(0), next: warmupText(0), verdict: 'not_attempt', support: 0 }
+  const warmup = warmups.findIndex((_, i) => warmupText(i) === active)
+  if (warmup >= 0) {
+    const question = warmups[warmup]
+    const used = previous.next_problem ? 0 : previous.support_level
+    const verdict = checkAnswer(content, question)
+    const solution = used >= 2 && /^çözümü göster[.!]?$/iu.test(content.trim())
+    if (verdict === 'correct' || solution) {
+      const more = warmup + 1 < warmups.length
+      const next = more ? warmupText(warmup + 1) : questionText(0)
+      const feedback = solution ? question.solution : 'Doğru!'
+      return { reply: `${feedback}${more ? '' : ' Isınma tamamlandı.'}\n\n${next}`,
+        active, next, verdict: solution ? 'partial' : verdict, support: solution ? 3 : used }
+    }
+    const support = Math.min(2, used + 1)
+    const offer = support === 2 ? '\n\nTakılırsan “Çözümü göster” düğmesini kullanabilirsin.' : ''
+    return { reply: `${question.hints[support - 1]}${offer}\n\n${active}`, active, verdict, support }
+  }
   const index = questions.findIndex((_, i) => questionText(i) === active)
   if (index < 0) return { reply: questionText(0), next: questionText(0), verdict: 'not_attempt', support: 0 }
   const question = { ...questions[index], ...key[index] }

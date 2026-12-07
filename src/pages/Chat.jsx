@@ -92,7 +92,7 @@ export function Chat({ user, onLogout }) {
         <div className="composer-wrap">
           {error && <div className="alert" role="alert">{error}</div>}
           {weekly?.week?.id === 4 && !loading && !messages.some(message =>
-            message.role === 'assistant' && /^4\. hafta · Soru \d+\/10 — /m.test(message.content)
+            message.role === 'assistant' && /^4\. hafta · (?:Isınma \d+\/5|Soru \d+\/10 — )/m.test(message.content)
           ) && <button type="button" className="ghost-button" disabled={sending} onClick={(event) => send(event, '4. haftaya başla')}>
             4. haftaya başla
           </button>}
