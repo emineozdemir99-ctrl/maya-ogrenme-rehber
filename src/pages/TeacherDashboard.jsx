@@ -56,8 +56,8 @@ export function TeacherDashboard({ user, onLogout }) {
             <h2>{weekData.week.id}. Hafta · {weekData.week.title}</h2>
             <p>Kazanım: {weekData.week.learning_outcome} · Durum: {weekData.week.is_open ? 'Açık' : 'Kapalı'}</p>
             {!weekData.configured ? <p>Haftalık kayıtlar henüz hazır değil.</p> :
-              <div className="table-wrap"><table><thead><tr><th>Öğrenci no.</th><th>Sınıf</th><th>Tamamlanan</th><th>Deneme</th><th>Destekli etkileşim</th><th>Bağımsız doğru*</th></tr></thead>
-                <tbody>{weekData.students.map(s => <tr key={s.student_no}><td>{s.student_no}</td><td>{s.class_name}</td><td>{s.completed ?? 0}</td><td>{s.attempts}</td><td>{s.hints_used}</td><td>{s.independent_successes}</td></tr>)}</tbody>
+              <div className="table-wrap"><table><thead><tr><th>Öğrenci no.</th><th>Sınıf</th><th>Tamamlanan</th><th>Deneme</th><th>Destekli etkileşim</th><th>Bağımsız doğru*</th>{weekData.week.id === 4 && <th>Çözüm desteğiyle tamamlanan</th>}</tr></thead>
+                <tbody>{weekData.students.map(s => <tr key={s.student_no}><td>{s.student_no}</td><td>{s.class_name}</td><td>{s.completed ?? 0}</td><td>{s.attempts}</td><td>{s.hints_used}</td><td>{s.independent_successes}</td>{weekData.week.id === 4 && <td>{s.solutions_used ?? 0}</td>}</tr>)}</tbody>
               </table><p style={{ padding: 10 }}>*Etkileşim kayıtlarıdır; başarı testi puanı değildir. Deneme hesapları dahil olabilir.</p></div>}
           </section>}
           <section className="dashboard-grid">

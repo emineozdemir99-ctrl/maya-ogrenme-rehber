@@ -1,7 +1,7 @@
 import { requireAuth } from './_lib/auth.js'
 import { assertDb, getSupabase } from './_lib/supabase.js'
 import { errorResponse, json } from './_lib/http.js'
-const titles={3:'Kesirlerle Toplama ve Çıkarma',4:'Kesirlerle Çarpma',5:'Kesirlerle Bölme ve Dört İşlem',6:'Ondalık Gösterimlerle Toplama ve Çıkarma',7:'Ondalık Gösterimlerle Çarpma ve Bölme',8:'Çok Adımlı Ondalık Problemler',9:'Yüzde Problemleri',10:'Karma Problemler'}
+const titles={3:'Kesirlerle Toplama ve Çıkarma',4:'Kesirlerle Çarpma ve Bölme',5:'Kesirlerle Bölme ve Dört İşlem',6:'Ondalık Gösterimlerle Toplama ve Çıkarma',7:'Ondalık Gösterimlerle Çarpma ve Bölme',8:'Çok Adımlı Ondalık Problemler',9:'Yüzde Problemleri',10:'Karma Problemler'}
 export async function handler(event) {
  if(event.httpMethod!=='GET') return json(405,{error:'Yöntem desteklenmiyor.'})
  try {

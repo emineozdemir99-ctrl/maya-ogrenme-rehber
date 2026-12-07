@@ -1,3 +1,4 @@
+import { loadWeek4Key, runWeek4 } from './_lib/week4.js'
 import OpenAI from 'openai'
 import { requireAuth } from './_lib/auth.js'
 import { assertDb, getSupabase } from './_lib/supabase.js'
@@ -34,8 +35,10 @@ export async function handler(event) {
     const content = body?.content?.trim()
     if (!content) throw httpError(400, 'Lütfen bir mesaj yazın.')
     if (content.length > 2000) throw httpError(400, 'Mesaj en fazla 2000 karakter olabilir.')
-    if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY ortam değişkeni eksik.')
+    const experimentalWeek = Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
+    if (experimentalWeek !== 4 && !process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY ortam değişkeni eksik.')
 
+    const week4Key = experimentalWeek === 4 ? loadWeek4Key() : null
     const supabase = getSupabase()
     let conversationId = body.conversationId
     if (conversationId) {
@@ -47,15 +50,16 @@ export async function handler(event) {
     }
 
     assertDb(await supabase.from('messages').insert({ conversation_id: conversationId, role: 'user', content }))
+    if (experimentalWeek === 4) {
+      const message = await runWeek4(supabase, user, conversationId, content, week4Key)
+      return json(200, { conversationId, message })
+    }
     const history = assertDb(await supabase.from('messages').select('role, content, created_at').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(20))
       .reverse().map(({ role, content: text }) => ({ role, content: text }))
 
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-    // Explicit deployment setting; default is experimental week 3.
-    const experimentalWeek = Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
     const topics = {
       3: 'Yalnızca kesirlerle toplama ve çıkarma; denk kesir, payda eşitleme, birim kesir. Tüm kesirler aynı bütüne ait olmalı. Kalanın kesri, bir kesrin kesri, orantı, çarpma veya bölme gerektiren problemler yasaktır. Payda eşitleme için gereken aritmetik serbesttir.',
-      4: 'Doğal sayı ile kesrin ve iki kesrin çarpılması; bütün ve parça ilişkisi.',
       5: 'Kesirlerle bölme ve kesirlerle dört işlem problemleri.',
       6: 'Ondalık gösterimlerle toplama ve çıkarma; basamak değeri.',
       7: 'Ondalık gösterimlerle çarpma ve bölme; basamak değeri ve on kuvvetleri.',

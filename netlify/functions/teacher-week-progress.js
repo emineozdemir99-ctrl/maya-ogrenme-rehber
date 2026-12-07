@@ -8,7 +8,7 @@ export async function handler(event) {
     await requireAuth(event, 'teacher')
     const db = getSupabase()
     const id=Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
-    const titles={3:'Kesirlerle Toplama ve Çıkarma',4:'Kesirlerle Çarpma',5:'Kesirlerle Bölme ve Dört İşlem',6:'Ondalık Gösterimlerle Toplama ve Çıkarma',7:'Ondalık Gösterimlerle Çarpma ve Bölme',8:'Çok Adımlı Ondalık Problemler',9:'Yüzde Problemleri',10:'Karma Problemler'}
+    const titles={3:'Kesirlerle Toplama ve Çıkarma',4:'Kesirlerle Çarpma ve Bölme',5:'Kesirlerle Bölme ve Dört İşlem',6:'Ondalık Gösterimlerle Toplama ve Çıkarma',7:'Ondalık Gösterimlerle Çarpma ve Bölme',8:'Çok Adımlı Ondalık Problemler',9:'Yüzde Problemleri',10:'Karma Problemler'}
     if(!titles[id]) throw new Error('Geçersiz hafta.')
     const students=assertDb(await db.from('students').select('id,student_no,class_name').order('student_no'))
     const events=[]
@@ -19,7 +19,8 @@ export async function handler(event) {
     }
     const rows=students.map(s=>{
       const a=events.filter(e=>e.student_id===s.id)
-      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length,attempts:a.filter(e=>e.verdict!=='not_attempt').length,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
+      const solutions = id === 4 ? a.filter(e => e.verdict === 'partial' && e.support_level === 3).length : 0
+      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length+solutions,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt').length-solutions,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&!(id===4&&e.support_level===3)).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
     })
     return json(200,{week:{id,title:titles[id],learning_outcome:'MAT.6.1.7',is_open:true},configured:true,students:rows})
   } catch(error){return errorResponse(error)}

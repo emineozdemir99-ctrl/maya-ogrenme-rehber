@@ -4,6 +4,16 @@ import { Logo } from '../components/Logo.jsx'
 
 const WELCOME = { role: 'assistant', content: 'Merhaba! Ben Maya. Hazırsan bu haftanın matematik çalışmasına başlayalım. 🌱' }
 
+function MessageBody({ message }) {
+  const number = message.role === 'assistant'
+    ? /^4\. hafta · Soru ([1-6])\/10 — /m.exec(message.content)?.[1]
+    : null
+  return <div className="message-bubble">
+    {message.content}
+    {number && <img className="question-visual" src={`/week4/${number}.png`} alt={`Soru ${number} için problem modeli`} />}
+  </div>
+}
+
 export function Chat({ user, onLogout }) {
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
@@ -28,10 +38,10 @@ export function Chat({ user, onLogout }) {
     }
   }, [messages, sending])
 
-  const send = async (event) => {
+  const send = async (event, text = input) => {
     event.preventDefault()
-    const content = input.trim()
-    if (!content || sending) return
+    const content = text.trim()
+    if (!content || sending || loading) return
     setInput('')
     setError('')
     setMessages((current) => [...current, { role: 'user', content, created_at: new Date().toISOString() }])
@@ -49,6 +59,10 @@ export function Chat({ user, onLogout }) {
       setSending(false)
     }
   }
+
+  const lastMessage = messages.at(-1)
+  const showSolution = weekly?.week?.id === 4 && lastMessage?.role === 'assistant'
+    && lastMessage.content.includes('Takılırsan “Çözümü göster” düğmesini kullanabilirsin.')
 
   return (
     <div className="app-shell chat-shell">
@@ -69,7 +83,7 @@ export function Chat({ user, onLogout }) {
           {!loading && messages.map((message, index) => (
             <article className={`message message--${message.role}`} key={`${message.created_at || 'welcome'}-${index}`}>
               {message.role === 'assistant' && <div className="message-avatar">M</div>}
-              <div><div className="message-bubble">{message.content}</div>{message.created_at && <time>{formatDate(message.created_at)}</time>}</div>
+              <div><MessageBody message={message} />{message.created_at && <time>{formatDate(message.created_at)}</time>}</div>
             </article>
           ))}
           {sending && <article className="message message--assistant"><div className="message-avatar">M</div><div className="message-bubble typing"><i /><i /><i /></div></article>}
@@ -77,6 +91,14 @@ export function Chat({ user, onLogout }) {
         </section>
         <div className="composer-wrap">
           {error && <div className="alert" role="alert">{error}</div>}
+          {weekly?.week?.id === 4 && !loading && !messages.some(message =>
+            message.role === 'assistant' && /^4\. hafta · Soru \d+\/10 — /m.test(message.content)
+          ) && <button type="button" className="ghost-button" disabled={sending} onClick={(event) => send(event, '4. haftaya başla')}>
+            4. haftaya başla
+          </button>}
+          {showSolution && <button type="button" className="ghost-button" disabled={sending} onClick={(event) => send(event, 'Çözümü göster')}>
+            Çözümü göster
+          </button>}
           <form className="composer" onSubmit={send}>
             <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e) } }} placeholder="Bir matematik sorusu yaz…" rows="1" maxLength={2000} disabled={sending} aria-label="Mesaj" />
             <button disabled={sending || !input.trim()} aria-label="Gönder">➜</button>
