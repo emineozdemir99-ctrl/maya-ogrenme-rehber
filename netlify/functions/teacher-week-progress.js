@@ -17,11 +17,11 @@ export async function handler(event) {
       events.push(...page)
       if(page.length<500) break
     }
-    const mainEvents = id === 4 ? events.filter(e => !e.evaluated_problem?.startsWith('4. hafta · Isınma ')) : events
+    const mainEvents = [4,5].includes(id) ? events.filter(e => !e.evaluated_problem?.startsWith(`${id}. hafta · Isınma `)) : events
     const rows=students.map(s=>{
       const a=mainEvents.filter(e=>e.student_id===s.id)
-      const solutions = id === 4 ? a.filter(e => e.verdict === 'partial' && e.support_level === 3).length : 0
-      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length+solutions,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt').length-solutions,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&!(id===4&&e.support_level===3)).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
+      const solutions = [4,5].includes(id) ? a.filter(e => e.verdict === 'partial' && e.support_level === 3).length : 0
+      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length+solutions,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt').length-solutions,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&!([4,5].includes(id)&&e.support_level===3)).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
     })
     return json(200,{week:{id,title:titles[id],learning_outcome:'MAT.6.1.7',is_open:true},configured:true,students:rows})
   } catch(error){return errorResponse(error)}
