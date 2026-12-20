@@ -1,3 +1,4 @@
+import { week6PartMap, week6PartCounts } from './_lib/week6.js'
 import { requireAuth } from './_lib/auth.js'
 import { assertDb, getSupabase } from './_lib/supabase.js'
 import { errorResponse, json } from './_lib/http.js'
@@ -17,11 +18,29 @@ export async function handler(event) {
       events.push(...page)
       if(page.length<500) break
     }
-    const mainEvents = [4,5].includes(id) ? events.filter(e => !e.evaluated_problem?.startsWith(`${id}. hafta · Isınma `)) : events
+    const mainEvents = [4,5,6].includes(id) ? events.filter(e => !e.evaluated_problem?.startsWith(`${id}. hafta · Isınma `)) : events
     const rows=students.map(s=>{
       const a=mainEvents.filter(e=>e.student_id===s.id)
-      const solutions = [4,5].includes(id) ? a.filter(e => e.verdict === 'partial' && e.support_level === 3).length : 0
-      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length+solutions,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt').length-solutions,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&!([4,5].includes(id)&&e.support_level===3)).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
+      if(id===6){
+        const grouped=new Map()
+        for(const e of a){
+          const part=week6PartMap[e.evaluated_problem]
+          if(!part||part.q<=5) continue
+          const k=part.q
+          if(!grouped.has(k)) grouped.set(k,new Map())
+          if(e.verdict==='correct'||(e.verdict==='partial'&&e.support_level===3)){
+            const done=grouped.get(k)
+            // Keep first successful completion of each part across repeated conversations.
+            if(!done.has(part.part)) done.set(part.part,e)
+          }
+        }
+        const complete=[...grouped].filter(([q,parts])=>parts.size===week6PartCounts[q])
+        const solutions=complete.filter(([,parts])=>[...parts.values()].some(e=>e.support_level===3)).length
+        const independent=complete.filter(([,parts])=>[...parts.values()].every(e=>e.verdict==='correct'&&e.support_level===0)).length
+        return {student_no:s.student_no,class_name:s.class_name,completed:complete.length,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt'&&e.support_level!==3).length,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&e.support_level!==3).length,independent_successes:independent}
+      }
+      const solutions = [4,5,6].includes(id) ? a.filter(e => e.verdict === 'partial' && e.support_level === 3).length : 0
+      return {student_no:s.student_no,class_name:s.class_name,completed:a.filter(e=>e.verdict==='correct').length+solutions,solutions_used:solutions,attempts:a.filter(e=>e.verdict!=='not_attempt').length-solutions,hints_used:a.filter(e=>e.evaluated_problem&&!e.next_problem&&e.support_level>0&&!([4,5,6].includes(id)&&e.support_level===3)).length,independent_successes:a.filter(e=>e.verdict==='correct'&&e.support_level===0).length}
     })
     return json(200,{week:{id,title:titles[id],learning_outcome:'MAT.6.1.7',is_open:true},configured:true,students:rows})
   } catch(error){return errorResponse(error)}

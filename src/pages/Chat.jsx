@@ -61,7 +61,7 @@ export function Chat({ user, onLogout }) {
   }
 
   const lastMessage = messages.at(-1)
-  const showSolution = [4,5].includes(weekly?.week?.id) && lastMessage?.role === 'assistant'
+  const showSolution = [4,5,6].includes(weekly?.week?.id) && lastMessage?.role === 'assistant'
     && lastMessage.content.includes(`${weekly.week.id}. hafta · `) && lastMessage.content.includes('Takılırsan “Çözümü göster” düğmesini kullanabilirsin.')
 
   return (
@@ -91,8 +91,8 @@ export function Chat({ user, onLogout }) {
         </section>
         <div className="composer-wrap">
           {error && <div className="alert" role="alert">{error}</div>}
-          {[4,5].includes(weekly?.week?.id) && !loading && !messages.some(message =>
-            message.role === 'assistant' && message.content.includes(`${weekly.week.id}. hafta · `) && /^[45]\. hafta · (?:Isınma \d+\/5|Soru \d+\/10 — )/m.test(message.content)
+          {[4,5,6].includes(weekly?.week?.id) && !loading && !messages.some(message =>
+            message.role === 'assistant' && message.content.includes(`${weekly.week.id}. hafta · `) && /^[456]\. hafta · (?:Isınma \d+\/5|Soru \d+\/(?:10|15) — )/m.test(message.content)
           ) && <button type="button" className="ghost-button" disabled={sending} onClick={(event) => send(event, `${weekly.week.id}. haftaya başla`)}>
             {weekly.week.id}. haftaya başla
           </button>}

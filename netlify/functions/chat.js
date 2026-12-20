@@ -1,3 +1,4 @@
+import { loadWeek6Key, runWeek6 } from './_lib/week6.js'
 import { loadWeek5Key, runWeek5 } from './_lib/week5.js'
 import { loadWeek4Key, runWeek4 } from './_lib/week4.js'
 import OpenAI from 'openai'
@@ -37,8 +38,9 @@ export async function handler(event) {
     if (!content) throw httpError(400, 'Lütfen bir mesaj yazın.')
     if (content.length > 2000) throw httpError(400, 'Mesaj en fazla 2000 karakter olabilir.')
     const experimentalWeek = Number(process.env.MAYA_EXPERIMENTAL_WEEK || '3')
-    if (![4,5].includes(experimentalWeek) && !process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY ortam değişkeni eksik.')
+    if (![4,5,6].includes(experimentalWeek) && !process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY ortam değişkeni eksik.')
 
+    const week6Key = experimentalWeek === 6 ? loadWeek6Key() : null
     const week5Key = experimentalWeek === 5 ? loadWeek5Key() : null
     const week4Key = experimentalWeek === 4 ? loadWeek4Key() : null
     const supabase = getSupabase()
@@ -52,6 +54,10 @@ export async function handler(event) {
     }
 
     assertDb(await supabase.from('messages').insert({ conversation_id: conversationId, role: 'user', content }))
+    if (experimentalWeek === 6) {
+      const message = await runWeek6(supabase, user, conversationId, content, week6Key)
+      return json(200, { conversationId, message })
+    }
     if (experimentalWeek === 5) {
       const message = await runWeek5(supabase, user, conversationId, content, week5Key)
       return json(200, { conversationId, message })
