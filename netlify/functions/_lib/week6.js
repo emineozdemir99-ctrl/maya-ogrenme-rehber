@@ -1,6 +1,8 @@
+import { createDecipheriv } from 'node:crypto'
 import { assertDb } from './supabase.js'
 
-// The answer key is loaded only from the server environment.
+// Answer values are authenticated ciphertext; the short decryption key exists only in the server environment.
+const encryptedAnswers = 'Kjf_8hPTYKHOLXrVVyMlUUIrGsuvWXQWlHJnqi9LKrg-FF6W1arzwmFdB7uDScszWSd_jH_PM_jeWlmOFM49MbyLYPzSy3LT3KIV7hP_x1B4qZVALV8pFmnZPGiIp23k0RLkm7iwcKdRuZq1Kfq_ZkVL33ZU0W-ijKMjv7Ov36VWsCZvnEoS05vkqUTwLIvofPxKX0xl2d1c_DXLAQGKp0Pz3Sk_kXiHUqKfUcrIxXkxPIwLLIYZxgazYHZ7JN51wMOfwS3txooQmYuQX8M86sT7L56S-pbQAcdFbm7w_vYFuXWxiIEoWNsPsYdUqNNszwGVol87ioWTffZqPRAueQF_Ns1UU6eRnZlsq2eZgafBp99MKjZs0lYn8RWgT02CUK_6UC606Ha7I4An1ytgJ4XqIpguhJFU2W8A5zEkYvi43EeF5LNdQNXcQiAcaFgUC1oL5rv73UI8FPAoGVTx35h5qJKuoxNspE3gaP3Qn53EBqs5GEryXwq82al_yZCMDW14449c64OQa037rb5X4_6ko91NysSml36UTfs0I_liamjS4y6hqkUhdi9SfzwFtWsAiCdcoD_f0A'
 const items = [
   {
     "q": 1,
@@ -480,7 +482,13 @@ const label = i => {
 }
 
 export function loadWeek6Key(value = process.env.MAYA_WEEK6_KEY) {
-  const raw = JSON.parse(value || '[]')
+  let raw
+  try {
+    const bytes=Buffer.from(encryptedAnswers,'base64url')
+    const decipher=createDecipheriv('aes-128-gcm',Buffer.from(value||'','base64url'),bytes.subarray(0,12))
+    decipher.setAuthTag(bytes.subarray(12,28))
+    raw=JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString('utf8'))
+  } catch { throw new Error('6. hafta cevap anahtarı eksik veya geçersiz.') }
   if (!Array.isArray(raw) || raw.length !== items.length || !raw.every((answer,i) =>
     typeof answer==='string' && answer.trim() && (items[i].type!=='n'||/^\d+(?:,\d+)?$/.test(answer)))) {
     throw new Error('6. hafta ayarları eksik.')
